@@ -1,0 +1,6 @@
+{
+  "name": "EdarKit",
+  "description": "Platform distribusi konten digital berbasis jaringan Member dengan aturan transparan, timer server 5 menit, whitelist, audit tiga tahap, dan buku besar saldo permanen.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
