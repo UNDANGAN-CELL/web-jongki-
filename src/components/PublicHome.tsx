@@ -11,6 +11,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { CampaignOrder, PolicyVersion, UserRole } from '../types/platform';
+import { BUYER_PACKAGES } from '../utils/rules';
 import heroGirlImg from '../assets/images/hero_girl_edarkit_1797943593253.jpg';
 import stepStoreImg from '../assets/images/step_store_3d_1797943590450.jpg';
 import stepMemberImg from '../assets/images/step_member_laptop_3d_1797943593218.jpg';
@@ -60,48 +61,19 @@ export function BrandMark({ size = 'md' }: { size?: 'sm' | 'md' }) {
   );
 }
 
-function YouTubeBadgeIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4 fill-white" aria-hidden="true">
-      <path d="M21.6 7.2a2.7 2.7 0 0 0-1.9-1.9C18 4.8 12 4.8 12 4.8s-6 0-7.7.5A2.7 2.7 0 0 0 2.4 7.2 28.4 28.4 0 0 0 2 12a28.4 28.4 0 0 0 .4 4.8 2.7 2.7 0 0 0 1.9 1.9c1.7.5 7.7.5 7.7.5s6 0 7.7-.5a2.7 2.7 0 0 0 1.9-1.9A28.4 28.4 0 0 0 22 12a28.4 28.4 0 0 0-.4-4.8ZM10 15.1V8.9l5.2 3.1L10 15.1Z" />
-    </svg>
-  );
-}
-
-function InstagramBadgeIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className="h-4 w-4"
-      fill="none"
-      stroke="white"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
-      <circle cx="12" cy="12" r="3.8" />
-      <circle cx="17.3" cy="6.7" r="0.8" fill="white" stroke="none" />
-    </svg>
-  );
-}
-
-function TikTokBadgeIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4 fill-white" aria-hidden="true">
-      <path d="M16.6 5.8A4.2 4.2 0 0 1 15.5 3h-3.1v12.2a2.6 2.6 0 1 1-1.9-2.5V9.5a5.7 5.7 0 1 0 5 5.7V9.4a7.2 7.2 0 0 0 4.2 1.3V7.6a4.2 4.2 0 0 1-3.1-1.8Z" />
-    </svg>
-  );
-}
-
 export function PublicHome({
+  campaigns,
   onOpenAuth,
   onQuickDemo,
   onOpenPolicy,
   onOpenFaq,
 }: PublicHomeProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [memberInfoOpen, setMemberInfoOpen] = useState(false);
+  const [selectedPkgId, setSelectedPkgId] = useState<string>('POPULAR');
+
+  const selectedPkg =
+    BUYER_PACKAGES.find((pkg) => pkg.id === selectedPkgId) ?? BUYER_PACKAGES[1];
 
   const closeMenu = () => setMobileMenuOpen(false);
 
@@ -138,7 +110,7 @@ export function PublicHome({
             </a>
             <button
               type="button"
-              onClick={() => onQuickDemo('MEMBER')}
+              onClick={() => setMemberInfoOpen(true)}
               className="py-2 text-[#243454] hover:text-[#0E5BF0] transition-colors whitespace-nowrap"
             >
               Info Member
@@ -219,7 +191,7 @@ export function PublicHome({
               type="button"
               onClick={() => {
                 closeMenu();
-                onQuickDemo('MEMBER');
+                setMemberInfoOpen(true);
               }}
               className="w-full text-left py-2.5 px-3 rounded-xl text-sm font-semibold text-[#243454] hover:bg-[#F7FAFF]"
             >
@@ -476,27 +448,58 @@ export function PublicHome({
               <p className="mt-1.5 sm:mt-2.5 text-[14.5px] sm:text-[16px] font-medium text-[#475569] max-w-[28ch] mx-auto lg:mx-0">
                 Pilih paket yang sesuai untuk kebutuhan Anda.
               </p>
+              {campaigns.length > 0 && (
+                <p className="mt-2 text-xs font-semibold text-[#0E5BF0]">
+                  {campaigns.length} kampanye aktif sedang berjalan di jaringan Member.
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() => onOpenAuth('register', 'BUYER')}
                 className="mt-4 sm:mt-6 inline-flex items-center gap-2 px-6 sm:px-7 py-2.5 sm:py-3 text-[13.5px] sm:text-[14px] font-semibold text-white bg-gradient-to-r from-[#0C52E4] to-[#1A6BFF] hover:from-[#0A47CA] hover:to-[#125CE6] rounded-full shadow-[0_8px_20px_-6px_rgba(14,91,240,0.5)] transition-all whitespace-nowrap"
               >
-                Lihat Semua Paket
+                Pesan Paket Buyer
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="lg:col-span-8">
+            <div className="lg:col-span-8 space-y-5">
+              <div
+                className="inline-flex flex-wrap items-center gap-2 p-1 rounded-full bg-[#EEF4FF] border border-[#D8E5FA]"
+                role="tablist"
+                aria-label="Pilihan paket distribusi"
+              >
+                {BUYER_PACKAGES.map((pkg) => {
+                  const active = pkg.id === selectedPkg.id;
+                  return (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setSelectedPkgId(pkg.id)}
+                      className={`px-4 py-1.5 rounded-full text-xs sm:text-[13px] font-semibold transition-all ${
+                        active
+                          ? 'bg-[#0E5BF0] text-white shadow-sm'
+                          : 'text-[#334155] hover:text-[#0E5BF0]'
+                      }`}
+                    >
+                      {pkg.targetValidQty.toLocaleString('id-ID')} Valid
+                    </button>
+                  );
+                })}
+              </div>
+
               <div className="relative bg-gradient-to-br from-[#FFFFFF] via-[#F7FAFF] to-[#E8F1FF] border border-[#DCE6F5] rounded-[24px] px-5 sm:px-9 py-6 sm:py-7 shadow-[0_14px_38px_-22px_rgba(11,30,66,0.22)]">
                 <span className="absolute -top-3.5 left-6 px-4 py-1 rounded-full bg-gradient-to-r from-[#0C52E4] to-[#1B70FF] text-white text-xs font-bold tracking-wide shadow-[0_6px_14px_-6px_rgba(14,91,240,0.6)]">
-                  Paket Populer
+                  {selectedPkg.badge ?? selectedPkg.label}
                 </span>
 
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between flex-1 gap-4 sm:gap-6">
                     <div className="text-center sm:text-left shrink-0">
                       <p className="font-display text-[2.2rem] font-extrabold tracking-[-0.03em] text-[#0B1E42] leading-none tabular-nums">
-                        300
+                        {selectedPkg.targetValidQty.toLocaleString('id-ID')}
                       </p>
                       <p className="mt-1.5 text-[13px] font-medium text-[#475569] whitespace-nowrap">
                         Distribusi Valid
@@ -511,7 +514,7 @@ export function PublicHome({
 
                     <div className="text-center sm:text-left shrink-0">
                       <p className="font-display text-[1.95rem] font-extrabold tracking-[-0.03em] text-[#0B1E42] leading-none tabular-nums whitespace-nowrap">
-                        Rp300.000
+                        Rp{selectedPkg.priceIdr.toLocaleString('id-ID')}
                       </p>
                       <p className="mt-1.5 text-[13px] font-medium text-[#475569]">(Indonesia)</p>
                     </div>
@@ -524,7 +527,7 @@ export function PublicHome({
 
                     <div className="text-center sm:text-left shrink-0">
                       <p className="font-display text-[2.1rem] font-extrabold tracking-[-0.03em] text-[#0B1E42] leading-none tabular-nums">
-                        $20
+                        ${selectedPkg.priceUsd}
                       </p>
                       <p className="mt-1.5 text-[13px] font-medium text-[#475569]">
                         (Internasional)
@@ -607,7 +610,14 @@ export function PublicHome({
               <BrandMark size="sm" />
             </a>
 
-            <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-[14px] font-semibold text-[#1B2B4B]">
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13.5px] font-semibold text-[#1B2B4B]">
+              <button
+                type="button"
+                onClick={() => setMemberInfoOpen(true)}
+                className="hover:text-[#0E5BF0] transition-colors"
+              >
+                Info Member
+              </button>
               <button
                 type="button"
                 onClick={onOpenFaq}
@@ -620,7 +630,14 @@ export function PublicHome({
                 onClick={() => onOpenPolicy('BUYER')}
                 className="hover:text-[#0E5BF0] transition-colors"
               >
-                S&amp;K
+                S&amp;K Buyer
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenPolicy('MEMBER')}
+                className="hover:text-[#0E5BF0] transition-colors"
+              >
+                S&amp;K Member
               </button>
               <button
                 type="button"
@@ -632,21 +649,14 @@ export function PublicHome({
             </div>
 
             <div className="flex items-center gap-3">
-              {[
-                { label: 'YouTube', icon: <YouTubeBadgeIcon /> },
-                { label: 'Instagram', icon: <InstagramBadgeIcon /> },
-                { label: 'TikTok', icon: <TikTokBadgeIcon /> },
-                { label: 'Website', icon: <Globe className="h-4 w-4 text-white" /> },
-              ].map((social) => (
-                <a
-                  key={social.label}
-                  href="#beranda"
-                  aria-label={social.label}
-                  className="w-8 h-8 rounded-full bg-[#10254D] hover:bg-[#0E5BF0] transition-colors flex items-center justify-center"
-                >
-                  {social.icon}
-                </a>
-              ))}
+              <button
+                type="button"
+                onClick={() => onOpenAuth('register', 'MEMBER')}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0E5BF0] hover:underline"
+              >
+                <Globe className="h-3.5 w-3.5" />
+                Portal Member &amp; Buyer
+              </button>
             </div>
           </div>
 
@@ -657,6 +667,71 @@ export function PublicHome({
           </div>
         </div>
       </footer>
+
+      {memberInfoOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0D1B36]/45 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="member-info-title"
+        >
+          <div className="w-full sm:max-w-lg bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[#EEF2F7]">
+              <h2 id="member-info-title" className="text-base font-bold text-[#0D1B36]">
+                Aturan &amp; Skema Imbalan Member
+              </h2>
+              <button
+                type="button"
+                onClick={() => setMemberInfoOpen(false)}
+                aria-label="Tutup info member"
+                className="p-1.5 text-[#64748B] hover:text-[#0D1B36] rounded-lg"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="px-6 py-5 space-y-3 text-sm text-[#475569]">
+              <p className="font-medium text-[#0B1E42]">
+                Member membantu mendistribusikan materi kampanye Buyer melalui akun media sosial terverifikasi.
+              </p>
+              <ul className="space-y-2 list-disc pl-5">
+                <li>Pendaftaran gratis dan akses materi kampanye aktif tanpa reservasi slot.</li>
+                <li>Daftarkan hingga 10 akun media sosial aktif di whitelist sebelum mengirim bukti.</li>
+                <li>Setiap pengiriman bukti menggunakan timer 5 menit berbasis waktu server.</li>
+                <li>Imbalan USD 0,03 dicatat otomatis untuk setiap tautan yang lolos audit.</li>
+                <li>
+                  Penarikan minimal USD 15 (500 valid) setelah aktivasi terpisah Rp50.000 / USD 3
+                  diverifikasi.
+                </li>
+              </ul>
+            </div>
+
+            <div className="px-6 py-4 bg-[#F8FAFD] border-t border-[#EEF2F7] flex flex-wrap items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMemberInfoOpen(false);
+                  onQuickDemo('MEMBER');
+                }}
+                className="px-4 py-2 text-xs sm:text-sm font-semibold text-[#0E5BF0] border border-[#0E5BF0] hover:bg-[#F2F7FF] rounded-full transition-colors"
+              >
+                Coba Pratinjau Demo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMemberInfoOpen(false);
+                  onOpenAuth('register', 'MEMBER');
+                }}
+                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1253E0] hover:bg-[#0E43B8] rounded-full transition-colors"
+              >
+                Daftar Member
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

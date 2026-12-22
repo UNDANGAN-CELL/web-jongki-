@@ -4,6 +4,7 @@ import {
   calculateBucketBalance,
   calculateWithdrawalEligibility,
   canAddWhitelist,
+  determineRewardBucket,
   evaluateTimerStatus,
   formatCountdown,
   getRemainingSeconds,
@@ -144,5 +145,21 @@ test('wallet ledger calculates buckets separately and gates payout eligibility',
   const notEligible = calculateWithdrawalEligibility(14.5, true);
   assert.equal(notEligible.eligible, false);
   assert.equal(calculateWithdrawalEligibility(15.0, false).eligible, false);
+  assert.equal(calculateWithdrawalEligibility(15.0, true, true).eligible, false);
   assert.equal(calculateWithdrawalEligibility(15.0, true).eligible, true);
+});
+
+test('determineRewardBucket routes unactivated trial rewards until trialMaxQty', () => {
+  assert.equal(
+    determineRewardBucket({ isMemberActivated: false, trialRewardCount: 0, trialMaxQty: 25 }),
+    'TRIAL'
+  );
+  assert.equal(
+    determineRewardBucket({ isMemberActivated: false, trialRewardCount: 25, trialMaxQty: 25 }),
+    'MAIN'
+  );
+  assert.equal(
+    determineRewardBucket({ isMemberActivated: true, trialRewardCount: 3, trialMaxQty: 25 }),
+    'MAIN'
+  );
 });

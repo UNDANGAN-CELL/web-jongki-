@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Home,
   ClipboardCheck,
   Receipt,
   Wallet,
   Settings,
+  Sparkles,
+  ExternalLink,
+  Link2,
+  CheckSquare,
 } from 'lucide-react';
 import type {
   ActivityLog,
@@ -16,11 +20,13 @@ import type {
   PolicyVersion,
   RejectionCode,
   SubmissionRecord,
+  SystemConfig,
   UserRole,
   WalletTransaction,
 } from '../types/platform';
 import { DashboardShell, type NavItem } from './DashboardShell';
-import { REJECTION_LABELS, formatIdr, formatUsd } from '../utils/rules';
+import { REJECTION_LABELS, formatIdr, formatUsd, isValidHttpUrl, normalizeUrl } from '../utils/rules';
+import { apiCheckUrlReachability, apiPrecheckSubmission } from '../lib/apiClient';
 
 interface AdminDashboardProps {
   session: AuthSession;
@@ -31,6 +37,8 @@ interface AdminDashboardProps {
   walletTransactions: WalletTransaction[];
   policies: PolicyVersion[];
   logs: ActivityLog[];
+  systemConfig: SystemConfig;
+  onSaveSystemConfig: (cfg: SystemConfig) => Promise<void> | void;
   onAuditDecision: (payload: {
     submissionId: string;
     stage1Status: 'PASS' | 'FAIL';
@@ -39,8 +47,10 @@ interface AdminDashboardProps {
     rejectionCode?: RejectionCode;
     note: string;
   }) => void;
+  onBatchApprove: (submissionIds: string[]) => Promise<void> | void;
   onVerifyPayment: (paymentId: string, verified: boolean) => void;
   onMarkPayoutPaid: (payoutId: string) => void;
+  onSeedSampleData?: () => Promise<void>;
   onSwitchRole: (role: UserRole) => void;
   onBackHome: () => void;
   onLogout: () => void;
@@ -55,9 +65,13 @@ export function AdminDashboard({
   walletTransactions,
   policies,
   logs,
+  systemConfig,
+  onSaveSystemConfig,
   onAuditDecision,
+  onBatchApprove,
   onVerifyPayment,
   onMarkPayoutPaid,
+  onSeedSampleData,
   onSwitchRole,
   onBackHome,
   onLogout,
@@ -72,11 +86,54 @@ export function AdminDashboard({
   const [rejectionCode, setRejectionCode] = useState<RejectionCode>('R-05');
   const [auditNote, setAuditNote] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [seeding, setSeeding] = useState(false);
+
+  const [precheckLoading, setPrecheckLoading] = useState(false);
+  const [precheckResult, setPrecheckResult] = useState<{
+    stage1Suggestion?: 'PASS' | 'FAIL';
+    summary?: string;
+    manualChecklist?: string[];
+    error?: string;
+  } | null>(null);
+  const [urlCheckLoading, setUrlCheckLoading] = useState(false);
+  const [urlCheckResult, setUrlCheckResult] = useState<{
+    reachable: boolean;
+    note: string;
+  } | null>(null);
+  const [auditOrderFilter, setAuditOrderFilter] = useState('ALL');
+  const [auditPlatformFilter, setAuditPlatformFilter] = useState('ALL');
+  const [selectedBatchIds, setSelectedBatchIds] = useState<string[]>([]);
+  const [batchLoading, setBatchLoading] = useState(false);
+
+  const [cfgRate, setCfgRate] = useState(String(systemConfig.usdIdrRate));
+  const [cfgTrialMax, setCfgTrialMax] = useState(String(systemConfig.trialMaxQty));
+  const [cfgBuffer, setCfgBuffer] = useState(String(systemConfig.bufferPercent));
+  const [cfgAuditMethod, setCfgAuditMethod] = useState(systemConfig.auditMethod);
+  const [cfgSavedMsg, setCfgSavedMsg] = useState('');
+
+  useEffect(() => {
+    setCfgRate(String(systemConfig.usdIdrRate));
+    setCfgTrialMax(String(systemConfig.trialMaxQty));
+    setCfgBuffer(String(systemConfig.bufferPercent));
+    setCfgAuditMethod(systemConfig.auditMethod);
+  }, [
+    systemConfig.usdIdrRate,
+    systemConfig.trialMaxQty,
+    systemConfig.bufferPercent,
+    systemConfig.auditMethod,
+  ]);
 
   const pendingAudit = submissions.filter((s) => s.status === 'ACCEPTED_PENDING_AUDIT');
+  const filteredPendingAudit = pendingAudit.filter(
+    (s) =>
+      (auditOrderFilter === 'ALL' || s.orderId === auditOrderFilter) &&
+      (auditPlatformFilter === 'ALL' || s.platformName === auditPlatformFilter)
+  );
+  const auditPlatforms = Array.from(new Set(pendingAudit.map((s) => s.platformName)));
   const pendingPayments = payments.filter((p) => p.status === 'PENDING');
   const pendingPayouts = payouts.filter((p) => p.status === 'REQUESTED');
-  const activeSub = pendingAudit.find((s) => s.id === selectedSubId) ?? pendingAudit[0] ?? null;
+  const activeSub =
+    filteredPendingAudit.find((s) => s.id === selectedSubId) ?? filteredPendingAudit[0] ?? null;
 
   const navItems: NavItem[] = [
     { id: 'ringkasan', label: 'Ringkasan', icon: <Home className="h-4 w-4" /> },
@@ -156,53 +213,269 @@ export function AdminDashboard({
             >
               Cek Pembayaran ({pendingPayments.length})
             </button>
+            {!session.isDemoMode && orders.length === 0 && onSeedSampleData && (
+              <button
+                type="button"
+                disabled={seeding}
+                onClick={async () => {
+                  setSeeding(true);
+                  try {
+                    await onSeedSampleData();
+                  } finally {
+                    setSeeding(false);
+                  }
+                }}
+                className="px-5 py-2.5 text-sm font-semibold text-[#1253E0] bg-[#EEF4FF] hover:bg-[#E1ECFF] disabled:opacity-60 rounded-full"
+              >
+                {seeding ? 'Mengisi Data...' : 'Isi Data Contoh ke Cloud'}
+              </button>
+            )}
           </div>
         </div>
       )}
 
       {activeTab === 'audit' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-5 space-y-2.5">
-            {pendingAudit.length === 0 && (
-              <div className="bg-white border border-[#EAEFF6] rounded-2xl p-8 text-center text-sm text-[#64748B]">
-                Antrean kosong.
-              </div>
-            )}
-            {pendingAudit.map((sub) => (
-              <button
-                key={sub.id}
-                type="button"
-                onClick={() => {
-                  setSelectedSubId(sub.id);
-                  setFeedback('');
+        <div className="space-y-4">
+          <div className="bg-white border border-[#EAEFF6] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Filter kampanye audit"
+                value={auditOrderFilter}
+                onChange={(e) => {
+                  setAuditOrderFilter(e.target.value);
+                  setSelectedBatchIds([]);
                 }}
-                className={`w-full text-left p-4 rounded-2xl border transition-colors ${
-                  activeSub?.id === sub.id
-                    ? 'bg-[#EEF4FF] border-[#1253E0]'
-                    : 'bg-white border-[#EAEFF6]'
-                }`}
+                className="px-3 py-2 text-xs border border-[#DCE3EE] rounded-xl bg-white"
               >
-                <p className="text-sm font-semibold text-[#0D1B36] truncate">{sub.productName}</p>
-                <p className="mt-0.5 text-xs font-mono text-[#64748B]">
-                  {sub.submissionCode} · {sub.platformName}
-                </p>
-              </button>
-            ))}
+                <option value="ALL">Semua Kampanye ({pendingAudit.length})</option>
+                {orders.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.orderCode} — {o.productName}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter platform audit"
+                value={auditPlatformFilter}
+                onChange={(e) => {
+                  setAuditPlatformFilter(e.target.value);
+                  setSelectedBatchIds([]);
+                }}
+                className="px-3 py-2 text-xs border border-[#DCE3EE] rounded-xl bg-white"
+              >
+                <option value="ALL">Semua Platform</option>
+                {auditPlatforms.map((pl) => (
+                  <option key={pl} value={pl}>
+                    {pl}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {filteredPendingAudit.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedBatchIds((prev) =>
+                      prev.length === filteredPendingAudit.length
+                        ? []
+                        : filteredPendingAudit.map((s) => s.id)
+                    )
+                  }
+                  className="px-3.5 py-2 text-xs font-semibold text-[#0D1B36] bg-[#F4F7FC] hover:bg-[#E7EEF9] rounded-xl"
+                >
+                  {selectedBatchIds.length === filteredPendingAudit.length
+                    ? 'Batal Pilih'
+                    : 'Pilih Semua'}
+                </button>
+              )}
+              {selectedBatchIds.length > 0 && (
+                <button
+                  type="button"
+                  disabled={batchLoading}
+                  onClick={async () => {
+                    setBatchLoading(true);
+                    try {
+                      await onBatchApprove(selectedBatchIds);
+                      setFeedback(`${selectedBatchIds.length} kiriman disetujui secara batch.`);
+                      setSelectedBatchIds([]);
+                    } finally {
+                      setBatchLoading(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] hover:bg-[#166534] disabled:opacity-60 rounded-xl"
+                >
+                  <CheckSquare className="h-3.5 w-3.5" />
+                  {batchLoading ? 'Memproses...' : `Setujui Terpilih (${selectedBatchIds.length})`}
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="lg:col-span-7 bg-white border border-[#EAEFF6] rounded-3xl p-6 space-y-4">
-            {feedback && <p className="text-xs font-semibold text-[#15803D]">{feedback}</p>}
-            {!activeSub ? (
-              <p className="text-sm text-[#64748B]">Pilih bukti untuk diaudit.</p>
-            ) : (
-              <>
-                <div className="pb-4 border-b border-[#F1F5F9]">
-                  <p className="text-xs font-mono text-[#64748B]">{activeSub.submissionCode}</p>
-                  <p className="mt-1 text-base font-bold text-[#0D1B36]">{activeSub.productName}</p>
-                  <p className="mt-1 text-xs font-mono text-[#1253E0] break-all">
-                    {activeSub.normalizedPostUrl}
-                  </p>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-5 space-y-2.5">
+              {filteredPendingAudit.length === 0 && (
+                <div className="bg-white border border-[#EAEFF6] rounded-2xl p-8 text-center text-sm text-[#64748B]">
+                  Antrean kosong.
                 </div>
+              )}
+              {filteredPendingAudit.map((sub) => {
+                const checked = selectedBatchIds.includes(sub.id);
+                return (
+                  <div
+                    key={sub.id}
+                    className={`flex items-start gap-3 p-4 rounded-2xl border transition-colors ${
+                      activeSub?.id === sub.id
+                        ? 'bg-[#EEF4FF] border-[#1253E0]'
+                        : 'bg-white border-[#EAEFF6]'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={`Pilih ${sub.submissionCode}`}
+                      checked={checked}
+                      onChange={() =>
+                        setSelectedBatchIds((prev) =>
+                          prev.includes(sub.id) ? prev.filter((id) => id !== sub.id) : [...prev, sub.id]
+                        )
+                      }
+                      className="mt-1 h-4 w-4 rounded accent-[#1253E0]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedSubId(sub.id);
+                        setFeedback('');
+                        setUrlCheckResult(null);
+                        setPrecheckResult(null);
+                      }}
+                      className="flex-1 min-w-0 text-left"
+                    >
+                      <p className="text-sm font-semibold text-[#0D1B36] truncate">{sub.productName}</p>
+                      <p className="mt-0.5 text-xs font-mono text-[#64748B]">
+                        {sub.submissionCode} · {sub.platformName} · {sub.accountHandle}
+                      </p>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="lg:col-span-7 bg-white border border-[#EAEFF6] rounded-3xl p-6 space-y-4">
+              {feedback && <p className="text-xs font-semibold text-[#15803D]">{feedback}</p>}
+              {!activeSub ? (
+                <p className="text-sm text-[#64748B]">Pilih bukti untuk diaudit.</p>
+              ) : (
+                <>
+                  <div className="pb-4 border-b border-[#F1F5F9] space-y-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-mono text-[#64748B]">
+                        {activeSub.submissionCode} · {activeSub.accountHandle}
+                      </p>
+                      <p className="mt-1 text-base font-bold text-[#0D1B36]">{activeSub.productName}</p>
+                      <p className="mt-1 text-xs font-mono text-[#1253E0] break-all">
+                        {activeSub.normalizedPostUrl}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={
+                          isValidHttpUrl(activeSub.normalizedPostUrl)
+                            ? normalizeUrl(activeSub.normalizedPostUrl)
+                            : '#'
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0D1B36] bg-[#F4F7FC] hover:bg-[#E7EEF9] rounded-xl whitespace-nowrap"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Buka Postingan
+                      </a>
+                      <button
+                        type="button"
+                        disabled={urlCheckLoading}
+                        onClick={async () => {
+                          setUrlCheckLoading(true);
+                          setUrlCheckResult(null);
+                          try {
+                            const res = await apiCheckUrlReachability(activeSub.normalizedPostUrl);
+                            setUrlCheckResult({ reachable: res.reachable, note: res.note });
+                          } finally {
+                            setUrlCheckLoading(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0D1B36] bg-[#F4F7FC] hover:bg-[#E7EEF9] disabled:opacity-60 rounded-xl whitespace-nowrap"
+                      >
+                        <Link2 className="h-3.5 w-3.5" />
+                        {urlCheckLoading ? 'Mengecek...' : 'Cek Tautan'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={precheckLoading}
+                        onClick={async () => {
+                          setPrecheckLoading(true);
+                          setPrecheckResult(null);
+                          const camp = orders.find((o) => o.id === activeSub.orderId);
+                          try {
+                            const res = await apiPrecheckSubmission({
+                              productName: activeSub.productName,
+                              platformName: activeSub.platformName,
+                              accountHandle: activeSub.accountHandle,
+                              normalizedPostUrl: activeSub.normalizedPostUrl,
+                              distributionInstructions:
+                                camp?.distributionInstructions ?? 'Postingan publik sesuai brief.',
+                            });
+                            setPrecheckResult(res);
+                            if (res.stage1Suggestion) {
+                              setStage1(res.stage1Suggestion);
+                            }
+                          } catch {
+                            setPrecheckResult({ error: 'Gagal menjalankan pra-cek AI.' });
+                          } finally {
+                            setPrecheckLoading(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1253E0] bg-[#EEF4FF] hover:bg-[#E0ECFF] disabled:opacity-60 rounded-xl whitespace-nowrap"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {precheckLoading ? 'Memeriksa...' : 'Pra-Cek AI'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {urlCheckResult && (
+                    <div
+                      className={`p-3 rounded-xl text-xs font-medium border ${
+                        urlCheckResult.reachable
+                          ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
+                          : 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
+                      }`}
+                    >
+                      {urlCheckResult.note}
+                    </div>
+                  )}
+
+                  {precheckResult && (
+                    <div className="p-3.5 rounded-2xl bg-[#F8FAFD] border border-[#E6ECF5] text-xs space-y-1.5">
+                      {precheckResult.error ? (
+                        <p className="text-[#B91C1C]">{precheckResult.error}</p>
+                      ) : (
+                        <>
+                          <p className="font-semibold text-[#0D1B36]">
+                            Saran Tahap 1: {precheckResult.stage1Suggestion} — {precheckResult.summary}
+                          </p>
+                          {precheckResult.manualChecklist && precheckResult.manualChecklist.length > 0 && (
+                            <ul className="list-disc pl-4 text-[#475569] space-y-0.5">
+                              {precheckResult.manualChecklist.map((item, i) => (
+                                <li key={i}>{item}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <select
@@ -284,6 +557,7 @@ export function AdminDashboard({
                 </button>
               </>
             )}
+            </div>
           </div>
         </div>
       )}
@@ -298,6 +572,11 @@ export function AdminDashboard({
                   {p.referenceCode} · {p.purpose === 'ORDER_PAYMENT' ? 'Buyer' : 'Aktivasi'} ·{' '}
                   {p.currency === 'IDR' ? formatIdr(p.amount) : formatUsd(p.amount)}
                 </p>
+                {p.paymentNote && (
+                  <p className="mt-1 text-xs text-[#1253E0] font-mono break-all">
+                    Ref transfer: {p.paymentNote}
+                  </p>
+                )}
               </div>
               {p.status === 'PENDING' ? (
                 <div className="flex items-center gap-3 shrink-0">
@@ -382,24 +661,86 @@ export function AdminDashboard({
 
       {activeTab === 'konfigurasi' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="bg-white border border-[#EAEFF6] rounded-2xl p-5 divide-y divide-[#F1F5F9] text-xs">
-            {[
-              ['Paket Indonesia', 'Rp300.000'],
-              ['Paket Internasional', 'USD 20'],
-              ['Imbalan Valid', 'USD 0,03'],
-              ['Timer Server', '5 menit'],
-              ['Aktivasi Member', 'Rp50.000 / USD 3'],
-              ['Kurs Internal', 'PENDING'],
-              ['Buffer Kuota', 'PENDING'],
-              ['Batas Trial (25–50)', 'PENDING'],
-              ['Metode Audit', 'PENDING'],
-            ].map(([k, v]) => (
-              <div key={k} className="py-2.5 flex justify-between gap-4">
-                <span className="text-[#64748B]">{k}</span>
-                <span className="font-mono font-semibold text-[#0D1B36]">{v}</span>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setCfgSavedMsg('');
+              await onSaveSystemConfig({
+                usdIdrRate: Math.max(1000, Number(cfgRate) || systemConfig.usdIdrRate),
+                trialMaxQty: Math.max(1, Math.min(500, Math.round(Number(cfgTrialMax) || systemConfig.trialMaxQty))),
+                bufferPercent: Math.max(0, Math.min(50, Number(cfgBuffer) || 0)),
+                auditMethod: cfgAuditMethod.trim() || systemConfig.auditMethod,
+              });
+              setCfgSavedMsg('Konfigurasi operasional tersimpan.');
+            }}
+            className="bg-white border border-[#EAEFF6] rounded-2xl p-5 space-y-3 text-xs"
+          >
+            <div className="divide-y divide-[#F1F5F9]">
+              {[
+                ['Paket Indonesia', 'Rp300.000'],
+                ['Paket Internasional', 'USD 20'],
+                ['Imbalan Valid', 'USD 0,03'],
+                ['Timer Server', '5 menit'],
+                ['Aktivasi Member', 'Rp50.000 / USD 3'],
+              ].map(([k, v]) => (
+                <div key={k} className="py-2 flex justify-between gap-4">
+                  <span className="text-[#64748B]">{k}</span>
+                  <span className="font-mono font-semibold text-[#0D1B36]">{v}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-2 border-t border-[#F1F5F9] space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor="cfg-rate" className="text-[#64748B]">Kurs Internal (IDR/USD)</label>
+                <input
+                  id="cfg-rate"
+                  type="number"
+                  value={cfgRate}
+                  onChange={(e) => setCfgRate(e.target.value)}
+                  className="w-32 px-2.5 py-1.5 font-mono text-right border border-[#DCE3EE] rounded-lg"
+                />
               </div>
-            ))}
-          </div>
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor="cfg-buffer" className="text-[#64748B]">Buffer Kuota (%)</label>
+                <input
+                  id="cfg-buffer"
+                  type="number"
+                  value={cfgBuffer}
+                  onChange={(e) => setCfgBuffer(e.target.value)}
+                  className="w-32 px-2.5 py-1.5 font-mono text-right border border-[#DCE3EE] rounded-lg"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <label htmlFor="cfg-trial" className="text-[#64748B]">Batas Trial (bukti)</label>
+                <input
+                  id="cfg-trial"
+                  type="number"
+                  value={cfgTrialMax}
+                  onChange={(e) => setCfgTrialMax(e.target.value)}
+                  className="w-32 px-2.5 py-1.5 font-mono text-right border border-[#DCE3EE] rounded-lg"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="cfg-audit" className="block text-[#64748B]">Metode Audit</label>
+                <input
+                  id="cfg-audit"
+                  type="text"
+                  value={cfgAuditMethod}
+                  onChange={(e) => setCfgAuditMethod(e.target.value)}
+                  className="w-full px-2.5 py-1.5 border border-[#DCE3EE] rounded-lg"
+                />
+              </div>
+            </div>
+
+            {cfgSavedMsg && <p className="font-semibold text-[#15803D]">{cfgSavedMsg}</p>}
+            <button
+              type="submit"
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#1253E0] hover:bg-[#0E43B8] rounded-full"
+            >
+              Simpan Konfigurasi
+            </button>
+          </form>
 
           <div className="bg-white border border-[#EAEFF6] rounded-2xl p-5 space-y-3">
             <p className="text-sm font-bold text-[#0D1B36]">

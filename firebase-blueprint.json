@@ -1,0 +1,815 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Account metadata and role preferences for EdarKit users (PII isolated in private subcollection).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["MEMBER", "BUYER"]
+        },
+        "marketRegion": {
+          "type": "string",
+          "enum": ["ID", "INTL"]
+        },
+        "policyAcceptedVersion": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 20
+        },
+        "policyAcceptedAt": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64
+        },
+        "isMemberActivated": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "role",
+        "marketRegion",
+        "policyAcceptedVersion",
+        "policyAcceptedAt",
+        "isMemberActivated",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Isolated PII profile storing primary user email.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted admin role marker keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "grantedAt"]
+    },
+    "CampaignOrder": {
+      "title": "CampaignOrder",
+      "description": "Buyer campaign distribution order and live progress counters.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "buyerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "buyerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "marketRegion": {
+          "type": "string",
+          "enum": ["ID", "INTL"]
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["IDR", "USD"]
+        },
+        "priceAmount": {
+          "type": "number"
+        },
+        "targetValidQty": {
+          "type": "integer"
+        },
+        "receivedCount": {
+          "type": "integer"
+        },
+        "pendingAuditCount": {
+          "type": "integer"
+        },
+        "inRevisionCount": {
+          "type": "integer"
+        },
+        "approvedCount": {
+          "type": "integer"
+        },
+        "rejectedCount": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING_PAYMENT", "ACTIVE", "COMPLETED", "CANCELLED"]
+        },
+        "destinationUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        },
+        "shortDescription": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1200
+        },
+        "sellingPoints": {
+          "type": "array"
+        },
+        "captionPrompt": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1200
+        },
+        "imagePrompt": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1200
+        },
+        "distributionInstructions": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 1200
+        },
+        "photos": {
+          "type": "array"
+        },
+        "policyVersionCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 20
+        },
+        "createdAtLabel": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "orderCode",
+        "buyerId",
+        "buyerName",
+        "productName",
+        "category",
+        "marketRegion",
+        "currency",
+        "priceAmount",
+        "targetValidQty",
+        "receivedCount",
+        "pendingAuditCount",
+        "inRevisionCount",
+        "approvedCount",
+        "rejectedCount",
+        "status",
+        "destinationUrl",
+        "shortDescription",
+        "sellingPoints",
+        "captionPrompt",
+        "imagePrompt",
+        "distributionInstructions",
+        "photos",
+        "policyVersionCode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WhitelistAccount": {
+      "title": "WhitelistAccount",
+      "description": "Registered social media profile belonging to a Member (max 10 active).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "platformName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "rawUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        },
+        "normalizedUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "addedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "memberId",
+        "platformName",
+        "handle",
+        "rawUrl",
+        "normalizedUrl",
+        "isActive",
+        "addedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubmissionRecord": {
+      "title": "SubmissionRecord",
+      "description": "Member distribution proof submission and audit trail.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "submissionCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "buyerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "memberId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "whitelistId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "platformName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "accountHandle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "rawPostUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 600
+        },
+        "normalizedPostUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 600
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ACCEPTED_PENDING_AUDIT",
+            "IN_REVISION",
+            "APPROVED",
+            "REJECTED",
+            "REJECTED_CAPACITY"
+          ]
+        },
+        "rejectionCode": {
+          "type": "string",
+          "enum": ["R-01", "R-02", "R-03", "R-04", "R-05", "R-06"]
+        },
+        "revisionDueAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "submittedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "audits": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "submissionCode",
+        "orderId",
+        "orderCode",
+        "buyerId",
+        "productName",
+        "memberId",
+        "memberName",
+        "whitelistId",
+        "platformName",
+        "accountHandle",
+        "rawPostUrl",
+        "normalizedPostUrl",
+        "status",
+        "submittedAt",
+        "audits",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable wallet ledger entry across TRIAL, MAIN, and PAYOUT_HOLD buckets.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bucket": {
+          "type": "string",
+          "enum": ["TRIAL", "MAIN", "PAYOUT_HOLD"]
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["CREDIT", "DEBIT"]
+        },
+        "entryType": {
+          "type": "string",
+          "enum": [
+            "REWARD_APPROVED",
+            "PAYOUT_HOLD_OUT",
+            "PAYOUT_HOLD_IN",
+            "PAYOUT_PAID",
+            "TECH_CORRECTION"
+          ]
+        },
+        "amountUsd": {
+          "type": "number"
+        },
+        "referenceNote": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 240
+        },
+        "submissionCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "payoutCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAtLabel": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "memberId",
+        "bucket",
+        "direction",
+        "entryType",
+        "amountUsd",
+        "referenceNote",
+        "createdAt"
+      ]
+    },
+    "PayoutRequest": {
+      "title": "PayoutRequest",
+      "description": "Member withdrawal request.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "payoutCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "memberId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "amountUsd": {
+          "type": "number"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["BANK_IDR", "EWALLET_IDR", "PAYPAL_USD"]
+        },
+        "destination": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 200
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["IDR", "USD"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["REQUESTED", "PROCESSING", "PAID", "REJECTED"]
+        },
+        "targetDueLabel": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAtLabel": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "paidAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "payoutCode",
+        "memberId",
+        "memberName",
+        "amountUsd",
+        "method",
+        "destination",
+        "currency",
+        "status",
+        "targetDueLabel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Buyer order payment or Member activation fee record.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "referenceCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "payerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "payerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "purpose": {
+          "type": "string",
+          "enum": ["ORDER_PAYMENT", "MEMBER_ACTIVATION"]
+        },
+        "orderId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["IDR", "USD"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "VERIFIED", "REJECTED"]
+        },
+        "paymentNote": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "paymentProofUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAtLabel": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "referenceCode",
+        "payerId",
+        "payerName",
+        "purpose",
+        "currency",
+        "amount",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable platform activity log.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "action": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 400
+        },
+        "createdAtLabel": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "actorId",
+        "actor",
+        "action",
+        "target",
+        "detail",
+        "createdAt"
+      ]
+    },
+    "SystemConfig": {
+      "title": "SystemConfig",
+      "description": "Platform operational configuration (USD-IDR rate, trial cap, buffer, audit mode).",
+      "type": "object",
+      "properties": {
+        "usdIdrRate": {
+          "type": "number"
+        },
+        "trialMaxQty": {
+          "type": "integer"
+        },
+        "bufferPercent": {
+          "type": "number"
+        },
+        "auditMethod": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "usdIdrRate",
+        "trialMaxQty",
+        "bufferPercent",
+        "auditMethod",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted admin role markers."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User account role & activation state (non-PII)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Isolated user PII (email)."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/CampaignOrder" },
+      "description": "Buyer campaign orders."
+    },
+    "/whitelists/{whitelistId}": {
+      "schema": { "$ref": "#/entities/WhitelistAccount" },
+      "description": "Member registered social media accounts."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/SubmissionRecord" },
+      "description": "Member proof submissions and audit history."
+    },
+    "/walletTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Immutable wallet ledger transactions."
+    },
+    "/payouts/{payoutId}": {
+      "schema": { "$ref": "#/entities/PayoutRequest" },
+      "description": "Member withdrawal requests."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Buyer order & Member activation payment records."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable audit & operational activity logs."
+    },
+    "/systemConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SystemConfig" },
+      "description": "Operational parameters (global)."
+    }
+  }
+}

@@ -1,0 +1,594 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == '006akuntektok@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'grantedAt']) &&
+        isValidId(data.uid) &&
+        data.grantedAt is timestamp;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'role', 'marketRegion',
+          'policyAcceptedVersion', 'policyAcceptedAt',
+          'isMemberActivated', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'role', 'marketRegion',
+          'policyAcceptedVersion', 'policyAcceptedAt',
+          'isMemberActivated', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        isNonEmptyString(data.displayName, 2, 120) &&
+        data.role in ['MEMBER', 'BUYER'] &&
+        data.marketRegion in ['ID', 'INTL'] &&
+        isNonEmptyString(data.policyAcceptedVersion, 2, 20) &&
+        isNonEmptyString(data.policyAcceptedAt, 4, 64) &&
+        data.isMemberActivated is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isNonEmptyString(data.email, 3, 254) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'id', 'orderCode', 'buyerId', 'buyerName', 'productName', 'category',
+          'marketRegion', 'currency', 'priceAmount', 'targetValidQty',
+          'receivedCount', 'pendingAuditCount', 'inRevisionCount',
+          'approvedCount', 'rejectedCount', 'status', 'destinationUrl',
+          'shortDescription', 'sellingPoints', 'captionPrompt', 'imagePrompt',
+          'distributionInstructions', 'photos', 'policyVersionCode',
+          'createdAtLabel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'orderCode', 'buyerId', 'buyerName', 'productName', 'category',
+          'marketRegion', 'currency', 'priceAmount', 'targetValidQty',
+          'receivedCount', 'pendingAuditCount', 'inRevisionCount',
+          'approvedCount', 'rejectedCount', 'status', 'destinationUrl',
+          'shortDescription', 'sellingPoints', 'captionPrompt', 'imagePrompt',
+          'distributionInstructions', 'photos', 'policyVersionCode',
+          'createdAtLabel', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.orderCode, 3, 40) &&
+        isValidId(data.buyerId) &&
+        isNonEmptyString(data.buyerName, 2, 120) &&
+        isNonEmptyString(data.productName, 3, 160) &&
+        isNonEmptyString(data.category, 2, 80) &&
+        data.marketRegion in ['ID', 'INTL'] &&
+        data.currency in ['IDR', 'USD'] &&
+        data.priceAmount is number && data.priceAmount > 0 &&
+        data.targetValidQty is int && data.targetValidQty >= 1 && data.targetValidQty <= 100000 &&
+        data.receivedCount is int && data.receivedCount >= 0 &&
+        data.pendingAuditCount is int && data.pendingAuditCount >= 0 &&
+        data.inRevisionCount is int && data.inRevisionCount >= 0 &&
+        data.approvedCount is int && data.approvedCount >= 0 &&
+        data.rejectedCount is int && data.rejectedCount >= 0 &&
+        data.status in ['PENDING_PAYMENT', 'ACTIVE', 'COMPLETED', 'CANCELLED'] &&
+        isNonEmptyString(data.destinationUrl, 8, 500) &&
+        isNonEmptyString(data.shortDescription, 5, 1200) &&
+        data.sellingPoints is list && data.sellingPoints.size() <= 15 &&
+        (data.sellingPoints.size() == 0 || data.sellingPoints[0] is string) &&
+        isNonEmptyString(data.captionPrompt, 5, 1200) &&
+        isNonEmptyString(data.imagePrompt, 5, 1200) &&
+        isNonEmptyString(data.distributionInstructions, 3, 1200) &&
+        data.photos is list && data.photos.size() >= 1 && data.photos.size() <= 5 &&
+        data.photos[0] is map &&
+        isNonEmptyString(data.policyVersionCode, 2, 20) &&
+        isNonEmptyString(data.createdAtLabel, 2, 64) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWhitelist(data) {
+      return data.keys().hasAll([
+          'id', 'memberId', 'platformName', 'handle',
+          'rawUrl', 'normalizedUrl', 'isActive', 'addedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'memberId', 'platformName', 'handle',
+          'rawUrl', 'normalizedUrl', 'isActive', 'addedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.memberId) &&
+        isNonEmptyString(data.platformName, 1, 40) &&
+        isNonEmptyString(data.handle, 2, 100) &&
+        isNonEmptyString(data.rawUrl, 8, 500) &&
+        isNonEmptyString(data.normalizedUrl, 8, 500) &&
+        data.isActive is bool &&
+        isNonEmptyString(data.addedAt, 2, 64) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+          'id', 'submissionCode', 'orderId', 'orderCode', 'buyerId',
+          'productName', 'memberId', 'memberName', 'whitelistId',
+          'platformName', 'accountHandle', 'rawPostUrl', 'normalizedPostUrl',
+          'status', 'submittedAt', 'audits', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'submissionCode', 'orderId', 'orderCode', 'buyerId',
+          'productName', 'memberId', 'memberName', 'whitelistId',
+          'platformName', 'accountHandle', 'rawPostUrl', 'normalizedPostUrl',
+          'status', 'rejectionCode', 'revisionDueAt', 'submittedAt', 'audits',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.submissionCode, 3, 40) &&
+        isValidId(data.orderId) &&
+        isNonEmptyString(data.orderCode, 3, 40) &&
+        isValidId(data.buyerId) &&
+        isNonEmptyString(data.productName, 2, 160) &&
+        isValidId(data.memberId) &&
+        isNonEmptyString(data.memberName, 2, 120) &&
+        isValidId(data.whitelistId) &&
+        isNonEmptyString(data.platformName, 1, 40) &&
+        isNonEmptyString(data.accountHandle, 2, 100) &&
+        isNonEmptyString(data.rawPostUrl, 8, 600) &&
+        isNonEmptyString(data.normalizedPostUrl, 8, 600) &&
+        data.status in [
+          'ACCEPTED_PENDING_AUDIT', 'IN_REVISION', 'APPROVED',
+          'REJECTED', 'REJECTED_CAPACITY'
+        ] &&
+        (!('rejectionCode' in data) || data.rejectionCode in ['R-01', 'R-02', 'R-03', 'R-04', 'R-05', 'R-06']) &&
+        isOptionalString(data, 'revisionDueAt', 64) &&
+        isNonEmptyString(data.submittedAt, 2, 64) &&
+        data.audits is list && data.audits.size() <= 10 &&
+        (data.audits.size() == 0 || data.audits[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWalletTransaction(data) {
+      return data.keys().hasAll([
+          'id', 'memberId', 'bucket', 'direction', 'entryType',
+          'amountUsd', 'referenceNote', 'createdAtLabel', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'memberId', 'bucket', 'direction', 'entryType',
+          'amountUsd', 'referenceNote', 'submissionCode', 'payoutCode',
+          'createdAtLabel', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.memberId) &&
+        data.bucket in ['TRIAL', 'MAIN', 'PAYOUT_HOLD'] &&
+        data.direction in ['CREDIT', 'DEBIT'] &&
+        data.entryType in [
+          'REWARD_APPROVED', 'PAYOUT_HOLD_OUT', 'PAYOUT_HOLD_IN',
+          'PAYOUT_PAID', 'TECH_CORRECTION'
+        ] &&
+        data.amountUsd is number && data.amountUsd > 0 && data.amountUsd <= 100000 &&
+        isNonEmptyString(data.referenceNote, 2, 240) &&
+        isOptionalString(data, 'submissionCode', 40) &&
+        isOptionalString(data, 'payoutCode', 40) &&
+        isNonEmptyString(data.createdAtLabel, 2, 64) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPayout(data) {
+      return data.keys().hasAll([
+          'id', 'payoutCode', 'memberId', 'memberName', 'amountUsd',
+          'method', 'destination', 'currency', 'status',
+          'targetDueLabel', 'createdAtLabel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'payoutCode', 'memberId', 'memberName', 'amountUsd',
+          'method', 'destination', 'currency', 'status',
+          'targetDueLabel', 'createdAtLabel', 'paidAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.payoutCode, 3, 40) &&
+        isValidId(data.memberId) &&
+        isNonEmptyString(data.memberName, 2, 120) &&
+        data.amountUsd is number && data.amountUsd >= 15 && data.amountUsd <= 100000 &&
+        data.method in ['BANK_IDR', 'EWALLET_IDR', 'PAYPAL_USD'] &&
+        isNonEmptyString(data.destination, 5, 200) &&
+        data.currency in ['IDR', 'USD'] &&
+        data.status in ['REQUESTED', 'PROCESSING', 'PAID', 'REJECTED'] &&
+        isNonEmptyString(data.targetDueLabel, 2, 64) &&
+        isNonEmptyString(data.createdAtLabel, 2, 64) &&
+        isOptionalString(data, 'paidAt', 64) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'id', 'referenceCode', 'payerId', 'payerName', 'purpose',
+          'currency', 'amount', 'status', 'createdAtLabel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'referenceCode', 'payerId', 'payerName', 'purpose',
+          'orderId', 'currency', 'amount', 'status', 'paymentNote',
+          'paymentProofUrl', 'createdAtLabel', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.referenceCode, 3, 40) &&
+        isValidId(data.payerId) &&
+        isNonEmptyString(data.payerName, 2, 120) &&
+        data.purpose in ['ORDER_PAYMENT', 'MEMBER_ACTIVATION'] &&
+        (!('orderId' in data) || isValidId(data.orderId)) &&
+        data.currency in ['IDR', 'USD'] &&
+        data.amount is number && data.amount > 0 &&
+        data.status in ['PENDING', 'VERIFIED', 'REJECTED'] &&
+        isOptionalString(data, 'paymentNote', 240) &&
+        isOptionalString(data, 'paymentProofUrl', 500) &&
+        isNonEmptyString(data.createdAtLabel, 2, 64) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll([
+          'id', 'actorId', 'actor', 'action', 'target',
+          'detail', 'createdAtLabel', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'actorId', 'actor', 'action', 'target',
+          'detail', 'createdAtLabel', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.actorId) &&
+        isNonEmptyString(data.actor, 2, 120) &&
+        isNonEmptyString(data.action, 2, 64) &&
+        isNonEmptyString(data.target, 1, 120) &&
+        isNonEmptyString(data.detail, 2, 400) &&
+        isNonEmptyString(data.createdAtLabel, 2, 64) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSystemConfig(data) {
+      return data.keys().hasAll([
+          'usdIdrRate', 'trialMaxQty', 'bufferPercent', 'auditMethod', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'usdIdrRate', 'trialMaxQty', 'bufferPercent', 'auditMethod', 'updatedAt'
+        ]) &&
+        data.usdIdrRate is number && data.usdIdrRate >= 1000 && data.usdIdrRate <= 100000 &&
+        data.trialMaxQty is int && data.trialMaxQty >= 1 && data.trialMaxQty <= 500 &&
+        data.bufferPercent is number && data.bufferPercent >= 0 && data.bufferPercent <= 50 &&
+        isNonEmptyString(data.auditMethod, 2, 80) &&
+        data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidAdminMarker(incoming()) &&
+        incoming().uid == userId && incoming().grantedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) && isVerified() &&
+        isValidUser(incoming()) &&
+        incoming().uid == userId &&
+        incoming().isMemberActivated == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerified() && isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().isMemberActivated == existing().isMemberActivated &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'role', 'marketRegion',
+              'policyAcceptedVersion', 'policyAcceptedAt', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'profile' &&
+          (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(userId) && isValidId(docId) && docId == 'profile' &&
+          isVerified() && (isOwner(userId) || isAdmin()) &&
+          isValidPrivateProfile(incoming()) &&
+          incoming().uid == userId &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) && docId == 'profile' &&
+          isVerified() && (isOwner(userId) || isAdmin()) &&
+          isValidPrivateProfile(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (
+        isAdmin() ||
+        existing().buyerId == request.auth.uid ||
+        existing().status == 'ACTIVE'
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.buyerId == request.auth.uid ||
+        resource.data.status == 'ACTIVE'
+      );
+      allow create: if isValidId(orderId) && isVerified() && isValidOrder(incoming()) &&
+        incoming().id == orderId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().buyerId == request.auth.uid &&
+            incoming().status == 'PENDING_PAYMENT' &&
+            incoming().receivedCount == 0 &&
+            incoming().pendingAuditCount == 0 &&
+            incoming().inRevisionCount == 0 &&
+            incoming().approvedCount == 0 &&
+            incoming().rejectedCount == 0
+          )
+        );
+      allow update: if isValidId(orderId) && isVerified() && isValidOrder(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().buyerId == existing().buyerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().status == 'ACTIVE' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'receivedCount', 'pendingAuditCount', 'inRevisionCount', 'updatedAt'
+            ]) &&
+            incoming().receivedCount >= existing().receivedCount &&
+            incoming().receivedCount <= existing().receivedCount + 1 &&
+            incoming().pendingAuditCount >= existing().pendingAuditCount &&
+            incoming().pendingAuditCount <= existing().pendingAuditCount + 1 &&
+            incoming().inRevisionCount <= existing().inRevisionCount &&
+            incoming().inRevisionCount >= existing().inRevisionCount - 1
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /whitelists/{whitelistId} {
+      allow get: if isValidId(whitelistId) && isSignedIn() &&
+        (isAdmin() || existing().memberId == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (isAdmin() || resource.data.memberId == request.auth.uid);
+      allow create: if isValidId(whitelistId) && isVerified() && isValidWhitelist(incoming()) &&
+        incoming().id == whitelistId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || incoming().memberId == request.auth.uid);
+      allow update: if isValidId(whitelistId) && isVerified() && isValidWhitelist(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().memberId == existing().memberId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().memberId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(whitelistId) && isVerified() &&
+        (isAdmin() || existing().memberId == request.auth.uid);
+    }
+
+    match /submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && isSignedIn() && (
+        isAdmin() ||
+        existing().memberId == request.auth.uid ||
+        (existing().buyerId == request.auth.uid && existing().status == 'APPROVED')
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.memberId == request.auth.uid ||
+        (resource.data.buyerId == request.auth.uid && resource.data.status == 'APPROVED')
+      );
+      allow create: if isValidId(submissionId) && isVerified() && isValidSubmission(incoming()) &&
+        incoming().id == submissionId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().memberId == request.auth.uid &&
+            incoming().status == 'ACCEPTED_PENDING_AUDIT' &&
+            incoming().audits.size() == 0 &&
+            exists(/databases/$(database)/documents/orders/$(incoming().orderId)) &&
+            get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.status == 'ACTIVE' &&
+            incoming().buyerId == get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.buyerId &&
+            exists(/databases/$(database)/documents/whitelists/$(incoming().whitelistId)) &&
+            get(/databases/$(database)/documents/whitelists/$(incoming().whitelistId)).data.memberId == request.auth.uid &&
+            get(/databases/$(database)/documents/whitelists/$(incoming().whitelistId)).data.isActive == true
+          )
+        );
+      allow update: if isValidId(submissionId) && isVerified() && isValidSubmission(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().orderId == existing().orderId &&
+        incoming().buyerId == existing().buyerId &&
+        incoming().memberId == existing().memberId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().memberId == request.auth.uid &&
+            existing().status == 'IN_REVISION' &&
+            incoming().status == 'ACCEPTED_PENDING_AUDIT' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'rawPostUrl', 'normalizedPostUrl', 'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /walletTransactions/{txId} {
+      allow get: if isValidId(txId) && isSignedIn() &&
+        (isAdmin() || existing().memberId == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (isAdmin() || resource.data.memberId == request.auth.uid);
+      allow create: if isValidId(txId) && isVerified() && isValidWalletTransaction(incoming()) &&
+        incoming().id == txId &&
+        incoming().createdAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().memberId == request.auth.uid &&
+            incoming().entryType in ['PAYOUT_HOLD_OUT', 'PAYOUT_HOLD_IN'] &&
+            incoming().amountUsd >= 15
+          )
+        );
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /payouts/{payoutId} {
+      allow get: if isValidId(payoutId) && isSignedIn() &&
+        (isAdmin() || existing().memberId == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (isAdmin() || resource.data.memberId == request.auth.uid);
+      allow create: if isValidId(payoutId) && isVerified() && isValidPayout(incoming()) &&
+        incoming().id == payoutId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().memberId == request.auth.uid &&
+            incoming().status == 'REQUESTED'
+          )
+        );
+      allow update: if isValidId(payoutId) && isVerified() && isValidPayout(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().memberId == existing().memberId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        existing().status != 'PAID';
+      allow delete: if false;
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isSignedIn() &&
+        (isAdmin() || existing().payerId == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (isAdmin() || resource.data.payerId == request.auth.uid);
+      allow create: if isValidId(paymentId) && isVerified() && isValidPayment(incoming()) &&
+        incoming().id == paymentId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().payerId == request.auth.uid &&
+            incoming().status == 'PENDING'
+          )
+        );
+      allow update: if isValidId(paymentId) && isVerified() && isValidPayment(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().payerId == existing().payerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().status == 'PENDING' &&
+        (
+          isAdmin() ||
+          (
+            existing().payerId == request.auth.uid &&
+            incoming().status == 'PENDING' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'paymentNote', 'paymentProofUrl', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /activityLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isVerified() && isValidActivityLog(incoming()) &&
+        incoming().id == logId &&
+        incoming().createdAt == request.time &&
+        (isAdmin() || incoming().actorId == request.auth.uid);
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /systemConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'global' && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(configId) && configId == 'global' && isAdmin() &&
+        isValidSystemConfig(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) && configId == 'global' && isAdmin() &&
+        isValidSystemConfig(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

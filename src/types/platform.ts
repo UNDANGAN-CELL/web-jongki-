@@ -45,6 +45,7 @@ export interface PolicyVersion {
 export interface CampaignOrder {
   id: string;
   orderCode: string;
+  buyerId?: string;
   buyerName: string;
   productName: string;
   category: string;
@@ -71,6 +72,7 @@ export interface CampaignOrder {
 
 export interface WhitelistAccount {
   id: string;
+  memberId?: string;
   platformName: string;
   handle: string;
   rawUrl: string;
@@ -86,6 +88,7 @@ export interface TimerSession {
   startedAtMs: number;
   expiresAtMs: number;
   submittedAtMs?: number;
+  serverToken?: string;
 }
 
 export interface AuditRecord {
@@ -105,6 +108,7 @@ export interface SubmissionRecord {
   submissionCode: string;
   orderId: string;
   orderCode: string;
+  buyerId?: string;
   productName: string;
   memberId: string;
   memberName: string;
@@ -151,17 +155,30 @@ export interface PayoutRequest {
 export interface PaymentRecord {
   id: string;
   referenceCode: string;
+  payerId?: string;
   payerName: string;
   purpose: 'ORDER_PAYMENT' | 'MEMBER_ACTIVATION';
   orderId?: string;
   currency: 'IDR' | 'USD';
   amount: number;
   status: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  paymentNote?: string;
+  paymentProofUrl?: string;
   createdAt: string;
+}
+
+export interface BuyerPackageOption {
+  id: 'STARTER' | 'POPULAR' | 'SCALE';
+  label: string;
+  targetValidQty: number;
+  priceIdr: number;
+  priceUsd: number;
+  badge?: string;
 }
 
 export interface ActivityLog {
   id: string;
+  actorId?: string;
   actor: string;
   action: string;
   target: string;
@@ -169,7 +186,15 @@ export interface ActivityLog {
   createdAt: string;
 }
 
+export interface SystemConfig {
+  usdIdrRate: number;
+  trialMaxQty: number;
+  bufferPercent: number;
+  auditMethod: string;
+}
+
 export interface AuthSession {
+  uid?: string;
   role: UserRole;
   name: string;
   email: string;
@@ -177,4 +202,6 @@ export interface AuthSession {
   policyAcceptedVersion: string;
   policyAcceptedAt: string;
   isMemberActivated: boolean;
+  isDemoMode?: boolean;
+  isBootstrappedAdmin?: boolean;
 }

@@ -1,4 +1,5 @@
 import type {
+  BuyerPackageOption,
   RejectionCode,
   SubmissionRecord,
   TimerSession,
@@ -17,6 +18,31 @@ export const BUYER_PRICE_IDR = 300_000;
 export const BUYER_PRICE_USD = 20;
 export const ACTIVATION_FEE_IDR = 50_000;
 export const ACTIVATION_FEE_USD = 3;
+
+export const BUYER_PACKAGES: BuyerPackageOption[] = [
+  {
+    id: 'STARTER',
+    label: 'Paket Uji Coba',
+    targetValidQty: 100,
+    priceIdr: 110_000,
+    priceUsd: 7,
+  },
+  {
+    id: 'POPULAR',
+    label: 'Paket Populer',
+    targetValidQty: 300,
+    priceIdr: 300_000,
+    priceUsd: 20,
+    badge: 'Paket Populer',
+  },
+  {
+    id: 'SCALE',
+    label: 'Paket Bisnis',
+    targetValidQty: 1000,
+    priceIdr: 950_000,
+    priceUsd: 62,
+  },
+];
 
 export const REJECTION_LABELS: Record<RejectionCode, string> = {
   'R-01': 'Akun di luar whitelist',
@@ -44,7 +70,7 @@ const TRACKING_PARAMS = [
 
 export function normalizeUrl(raw: string): string {
   const trimmed = raw.trim();
-  if (!trimmed) return '';
+  if (!trimmed || /^(javascript|data|vbscript|file):/i.test(trimmed)) return '';
   const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   let parsed: URL;
   try {
@@ -75,6 +101,17 @@ export function isValidHttpUrl(raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function safeImageSrc(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/')) return trimmed;
+  if (/^blob:/i.test(trimmed)) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) {
+    return isValidHttpUrl(trimmed) ? trimmed : '';
+  }
+  return '';
 }
 
 export function countActiveWhitelists(list: WhitelistAccount[]): number {
@@ -164,13 +201,26 @@ export function calculateBucketBalance(
   return Math.round(raw * 10000) / 10000;
 }
 
+export function determineRewardBucket(params: {
+  isMemberActivated: boolean;
+  trialRewardCount: number;
+  trialMaxQty: number;
+}): 'TRIAL' | 'MAIN' {
+  if (params.isMemberActivated) return 'MAIN';
+  return params.trialRewardCount < params.trialMaxQty ? 'TRIAL' : 'MAIN';
+}
+
 export function calculateWithdrawalEligibility(
   mainBalanceUsd: number,
-  isActivated: boolean
+  isActivated: boolean,
+  hasPendingPayout = false
 ): { eligible: boolean; reasons: string[]; progressPercent: number } {
   const reasons: string[] = [];
   if (!isActivated) {
     reasons.push('Biaya aktivasi Member belum diverifikasi (terpisah dari saldo).');
+  }
+  if (hasPendingPayout) {
+    reasons.push('Masih ada pengajuan penarikan yang sedang diproses.');
   }
   if (mainBalanceUsd < MIN_PAYOUT_USD) {
     reasons.push(`Saldo utama belum mencapai minimum USD ${MIN_PAYOUT_USD.toFixed(2)}.`);

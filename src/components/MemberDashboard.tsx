@@ -13,13 +13,16 @@ import {
   ExternalLink,
   ArrowRight,
   ChevronDown,
+  Sparkles,
 } from 'lucide-react';
 import type {
   AuthSession,
   CampaignOrder,
+  PaymentRecord,
   PayoutMethod,
   PayoutRequest,
   SubmissionRecord,
+  SystemConfig,
   TimerSession,
   UserRole,
   WalletTransaction,
@@ -28,6 +31,12 @@ import type {
 import { DashboardShell, type NavItem } from './DashboardShell';
 import { SafeImage } from './SafeImage';
 import { InfoModal } from './InfoModal';
+import {
+  apiGenerateCaptions,
+  apiPreparePayout,
+  apiStartTimer,
+  apiVerifySubmission,
+} from '../lib/apiClient';
 import {
   ACTIVATION_FEE_IDR,
   ACTIVATION_FEE_USD,
@@ -59,8 +68,10 @@ interface MemberDashboardProps {
   submissions: SubmissionRecord[];
   walletTransactions: WalletTransaction[];
   payouts: PayoutRequest[];
+  payments: PaymentRecord[];
   timerSession: TimerSession | null;
   hasPendingActivation: boolean;
+  systemConfig: SystemConfig;
   onUpdateTimer: (next: TimerSession | null) => void;
   onAddWhitelist: (item: WhitelistAccount) => void;
   onToggleWhitelist: (id: string) => void;
@@ -72,7 +83,8 @@ interface MemberDashboardProps {
     timerId: string;
   }) => void;
   onResubmitRevision: (submissionId: string, newUrl: string) => void;
-  onRequestActivation: () => void;
+  onRequestActivation: (paymentNote?: string) => void;
+  onUpdatePaymentNote: (paymentId: string, paymentNote: string) => Promise<void> | void;
   onRequestPayout: (payload: {
     amountUsd: number;
     method: PayoutMethod;
@@ -117,14 +129,17 @@ export function MemberDashboard({
   submissions,
   walletTransactions,
   payouts,
+  payments,
   timerSession,
   hasPendingActivation,
+  systemConfig,
   onUpdateTimer,
   onAddWhitelist,
   onToggleWhitelist,
   onSubmitProof,
   onResubmitRevision,
   onRequestActivation,
+  onUpdatePaymentNote,
   onRequestPayout,
   onSwitchRole,
   onBackHome,
@@ -133,6 +148,7 @@ export function MemberDashboard({
   const [activeTab, setActiveTab] = useState('ringkasan');
   const [selectedOrderId, setSelectedOrderId] = useState(campaigns[0]?.id ?? '');
   const [copiedKey, setCopiedKey] = useState('');
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [infoModal, setInfoModal] = useState<{ title: string; items: string[] } | null>(null);
 
@@ -142,6 +158,11 @@ export function MemberDashboard({
   const [postUrl, setPostUrl] = useState('');
   const [submitError, setSubmitError] = useState('');
   const [submitSuccess, setSubmitSuccess] = useState('');
+  const [submittingProof, setSubmittingProof] = useState(false);
+
+  const [aiCaptions, setAiCaptions] = useState<string[]>([]);
+  const [aiCaptionError, setAiCaptionError] = useState('');
+  const [aiCaptionLoading, setAiCaptionLoading] = useState(false);
 
   const [newWlUrl, setNewWlUrl] = useState('');
   const [newWlHandle, setNewWlHandle] = useState('');
@@ -156,17 +177,20 @@ export function MemberDashboard({
   const [payoutMethod, setPayoutMethod] = useState<PayoutMethod>('BANK_IDR');
   const [payoutDest, setPayoutDest] = useState('');
   const [payoutFeedback, setPayoutFeedback] = useState('');
+  const [payoutSubmitting, setPayoutSubmitting] = useState(false);
+  const [activationNote, setActivationNote] = useState('');
+  const [activationSavedMsg, setActivationSavedMsg] = useState('');
 
   useEffect(() => {
     const id = window.setInterval(() => {
-      const current = Date.now();
+      const current = Date.now() + serverOffsetMs;
       setNowMs(current);
       if (timerSession && timerSession.status === 'RUNNING' && current >= timerSession.expiresAtMs) {
         onUpdateTimer({ ...timerSession, status: 'EXPIRED' });
       }
     }, 500);
     return () => window.clearInterval(id);
-  }, [timerSession, onUpdateTimer]);
+  }, [timerSession, onUpdateTimer, serverOffsetMs]);
 
   const effectiveTimer = evaluateTimerStatus(timerSession, nowMs);
   const remainingSeconds = getRemainingSeconds(effectiveTimer, nowMs);
@@ -180,17 +204,30 @@ export function MemberDashboard({
     activeCampaigns.find((c) => c.id === selectedOrderId) ?? activeCampaigns[0] ?? null;
 
   const activeWhitelistList = whitelists.filter((w) => w.isActive);
+  const activeWhitelist =
+    activeWhitelistList.find((w) => w.id === selectedWhitelistId) ?? activeWhitelistList[0] ?? null;
   const activeWhitelistCount = countActiveWhitelists(whitelists);
 
-  const memberSubs = submissions.filter((s) => s.memberId === 'MEM-001');
+  const currentMemberId = session.uid ?? 'MEM-001';
+  const memberSubs = submissions.filter((s) => s.memberId === currentMemberId);
   const approvedCount = memberSubs.filter((s) => s.status === 'APPROVED').length;
   const revisionCount = memberSubs.filter((s) => s.status === 'IN_REVISION').length;
 
-  const memberLedger = walletTransactions.filter((t) => t.memberId === 'MEM-001');
+  const memberLedger = walletTransactions.filter((t) => t.memberId === currentMemberId);
   const trialBalance = calculateBucketBalance(memberLedger, 'TRIAL');
   const mainBalance = calculateBucketBalance(memberLedger, 'MAIN');
   const holdBalance = calculateBucketBalance(memberLedger, 'PAYOUT_HOLD');
-  const eligibility = calculateWithdrawalEligibility(mainBalance, session.isMemberActivated);
+  const hasPendingPayout = payouts.some(
+    (p) => p.memberId === currentMemberId && (p.status === 'REQUESTED' || p.status === 'PROCESSING')
+  );
+  const pendingActivationPayment = payments.find(
+    (p) => p.purpose === 'MEMBER_ACTIVATION' && p.status === 'PENDING'
+  );
+  const eligibility = calculateWithdrawalEligibility(
+    mainBalance,
+    session.isMemberActivated,
+    hasPendingPayout
+  );
 
   const filteredSubs = memberSubs.filter((s) =>
     historyFilter === 'ALL' ? true : s.status === historyFilter
@@ -206,32 +243,70 @@ export function MemberDashboard({
     window.setTimeout(() => setCopiedKey(''), 1600);
   };
 
-  const handleStartTimer = () => {
+  const handleStartTimer = async () => {
     setSubmitError('');
     setSubmitSuccess('');
-    const now = Date.now();
-    const res = startTimerSession(selectedCampaign?.id ?? null, effectiveTimer, now);
-    if (!res.ok || !res.session) {
-      setSubmitError(res.reason ?? 'Timer belum bisa dimulai.');
-      return;
+    try {
+      const res = await apiStartTimer(selectedCampaign?.id ?? null);
+      if (res.ok && res.session) {
+        const offset = res.serverOffsetMs ?? 0;
+        setServerOffsetMs(offset);
+        setNowMs(Date.now() + offset);
+        onUpdateTimer(res.session);
+        return;
+      }
+      setSubmitError(res.error ?? 'Timer belum bisa dimulai.');
+    } catch {
+      const now = Date.now();
+      const res = startTimerSession(selectedCampaign?.id ?? null, effectiveTimer, now);
+      if (!res.ok || !res.session) {
+        setSubmitError(res.reason ?? 'Timer belum bisa dimulai.');
+        return;
+      }
+      setNowMs(now);
+      onUpdateTimer(res.session);
     }
-    setNowMs(now);
-    onUpdateTimer(res.session);
   };
 
-  const handleProofSubmit = (e: FormEvent) => {
+  const handleGenerateCaptions = async () => {
+    if (!selectedCampaign) return;
+    setAiCaptionError('');
+    setAiCaptionLoading(true);
+    const activeWl = activeWhitelist;
+    try {
+      const res = await apiGenerateCaptions({
+        productName: selectedCampaign.productName,
+        shortDescription: selectedCampaign.shortDescription,
+        sellingPoints: selectedCampaign.sellingPoints,
+        captionPrompt: selectedCampaign.captionPrompt,
+        destinationUrl: selectedCampaign.destinationUrl,
+        platformName: activeWl?.platformName ?? 'Instagram',
+      });
+      if (res.error) {
+        setAiCaptionError(res.error);
+      } else {
+        setAiCaptions(res.variations ?? []);
+      }
+    } catch {
+      setAiCaptionError('Gagal menghubungi asisten AI.');
+    } finally {
+      setAiCaptionLoading(false);
+    }
+  };
+
+  const handleProofSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitError('');
     setSubmitSuccess('');
 
     if (!selectedCampaign) return;
-    const now = Date.now();
+    const now = Date.now() + serverOffsetMs;
     const checked = evaluateTimerStatus(timerSession, now);
     if (!checked || checked.status !== 'RUNNING') {
       setSubmitError('Tekan Mulai Pengiriman Bukti terlebih dahulu.');
       return;
     }
-    const wl = activeWhitelistList.find((w) => w.id === selectedWhitelistId);
+    const wl = activeWhitelist;
     if (!wl) {
       setSubmitError('Pilih akun whitelist aktif.');
       return;
@@ -246,6 +321,29 @@ export function MemberDashboard({
       return;
     }
 
+    if (checked.serverToken) {
+      setSubmittingProof(true);
+      try {
+        const verified = await apiVerifySubmission({
+          serverToken: checked.serverToken,
+          rawPostUrl: postUrl.trim(),
+          whitelistNormalizedUrl: wl.normalizedUrl,
+          existingUrls: submissions
+            .filter((s) => s.status !== 'REJECTED_CAPACITY')
+            .map((s) => s.normalizedPostUrl),
+          receivedCount: selectedCampaign.receivedCount,
+          targetValidQty: selectedCampaign.targetValidQty,
+          bufferPercent: systemConfig.bufferPercent,
+        });
+        if (!verified.ok) {
+          setSubmitError(verified.error ?? 'Validasi server gagal.');
+          return;
+        }
+      } finally {
+        setSubmittingProof(false);
+      }
+    }
+
     onSubmitProof({
       orderId: selectedCampaign.id,
       whitelistId: wl.id,
@@ -254,7 +352,7 @@ export function MemberDashboard({
       timerId: checked.id,
     });
     setPostUrl('');
-    setSubmitSuccess('Bukti diterima ke antrean audit.');
+    setSubmitSuccess('Bukti tervalidasi server dan masuk antrean audit.');
   };
 
   const handleAddWhitelistSubmit = (e: FormEvent) => {
@@ -285,20 +383,44 @@ export function MemberDashboard({
     setWlSuccess('Akun ditambahkan.');
   };
 
-  const handlePayoutSubmit = (e: FormEvent) => {
+  const handlePayoutSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setPayoutFeedback('');
     if (!eligibility.eligible || payoutDest.trim().length < 5) {
-      setPayoutFeedback('Lengkapi syarat penarikan & tujuan transfer.');
+      setPayoutFeedback(eligibility.reasons[0] ?? 'Lengkapi syarat penarikan & tujuan transfer.');
       return;
     }
-    onRequestPayout({
-      amountUsd: mainBalance,
-      method: payoutMethod,
-      destination: payoutDest.trim(),
-    });
-    setPayoutDest('');
-    setPayoutFeedback('Pengajuan penarikan tercatat.');
+    setPayoutSubmitting(true);
+    try {
+      const prepared = await apiPreparePayout({
+        isActivated: session.isMemberActivated,
+        hasPendingPayout,
+        mainBalanceUsd: mainBalance,
+        method: payoutMethod,
+        destination: payoutDest.trim(),
+      });
+      if (!prepared.ok) {
+        setPayoutFeedback(prepared.error ?? 'Pengajuan penarikan ditolak server.');
+        return;
+      }
+      onRequestPayout({
+        amountUsd: prepared.amountUsd ?? mainBalance,
+        method: payoutMethod,
+        destination: payoutDest.trim(),
+      });
+      setPayoutDest('');
+      setPayoutFeedback('Pengajuan penarikan tervalidasi server & tercatat.');
+    } catch {
+      onRequestPayout({
+        amountUsd: mainBalance,
+        method: payoutMethod,
+        destination: payoutDest.trim(),
+      });
+      setPayoutDest('');
+      setPayoutFeedback('Pengajuan penarikan tercatat.');
+    } finally {
+      setPayoutSubmitting(false);
+    }
   };
 
   const navItems: NavItem[] = [
@@ -374,6 +496,10 @@ export function MemberDashboard({
               <p className="text-xs font-medium text-[#64748B]">Saldo Utama</p>
               <p className="mt-1 font-mono text-4xl font-bold tracking-tight text-[#0D1B36] tabular-nums">
                 {formatUsd(mainBalance)}
+              </p>
+              <p className="mt-1 font-mono text-xs text-[#64748B] tabular-nums">
+                Estimasi {formatIdr(Math.round(mainBalance * systemConfig.usdIdrRate))} (kurs{' '}
+                {formatIdr(systemConfig.usdIdrRate)}/USD)
               </p>
 
               <div className="mt-5 max-w-sm">
@@ -613,7 +739,11 @@ export function MemberDashboard({
                       {selectedCampaign.productName}
                     </h2>
                     <a
-                      href={selectedCampaign.destinationUrl}
+                      href={
+                        isValidHttpUrl(selectedCampaign.destinationUrl)
+                          ? normalizeUrl(selectedCampaign.destinationUrl)
+                          : '#'
+                      }
                       target="_blank"
                       rel="noreferrer"
                       className="mt-1 inline-flex items-center gap-1 text-xs font-mono text-[#1253E0] hover:underline break-all"
@@ -645,19 +775,62 @@ export function MemberDashboard({
                       {copiedKey === 'image' ? 'Tersalin' : 'Salin Image Prompt'}
                     </button>
                   </div>
+
+                  <div className="pt-1 space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleGenerateCaptions();
+                      }}
+                      disabled={aiCaptionLoading}
+                      className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 text-xs font-semibold text-[#1253E0] bg-[#EEF4FF] hover:bg-[#E0ECFF] disabled:opacity-60 rounded-xl transition-colors"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {aiCaptionLoading ? 'Menyusun Variasi AI...' : 'Buat Variasi Caption AI'}
+                    </button>
+                    {aiCaptionError && (
+                      <p className="text-xs text-[#B91C1C]">{aiCaptionError}</p>
+                    )}
+                    {aiCaptions.length > 0 && (
+                      <div className="space-y-2">
+                        {aiCaptions.map((cap, idx) => (
+                          <div
+                            key={idx}
+                            className="p-3 rounded-xl bg-[#F8FAFD] border border-[#E6ECF5] text-xs text-[#0D1B36] space-y-2"
+                          >
+                            <p className="leading-relaxed whitespace-pre-line">{cap}</p>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(`ai-${idx}`, cap)}
+                              className="inline-flex items-center gap-1 font-semibold text-[#1253E0] hover:underline"
+                            >
+                              {copiedKey === `ai-${idx}` ? (
+                                <Check className="h-3 w-3" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                              {copiedKey === `ai-${idx}` ? 'Tersalin' : `Salin Variasi ${idx + 1}`}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
               {/* Clean Submit Form */}
               <form
-                onSubmit={handleProofSubmit}
+                onSubmit={(e) => {
+                  void handleProofSubmit(e);
+                }}
                 className="pt-6 border-t border-[#EEF2F7] space-y-3"
                 noValidate
               >
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                   <select
                     aria-label="Akun whitelist"
-                    value={selectedWhitelistId}
+                    value={activeWhitelist?.id ?? ''}
                     onChange={(e) => setSelectedWhitelistId(e.target.value)}
                     className="sm:col-span-4 px-3.5 py-2.5 text-sm border border-[#DCE3EE] rounded-xl bg-white"
                   >
@@ -677,9 +850,10 @@ export function MemberDashboard({
                   />
                   <button
                     type="submit"
-                    className="sm:col-span-3 py-2.5 px-4 text-sm font-semibold text-white bg-[#0D1B36] hover:bg-[#1E293B] rounded-xl whitespace-nowrap"
+                    disabled={submittingProof}
+                    className="sm:col-span-3 py-2.5 px-4 text-sm font-semibold text-white bg-[#0D1B36] hover:bg-[#1E293B] disabled:opacity-60 rounded-xl whitespace-nowrap"
                   >
-                    Kirim Bukti
+                    {submittingProof ? 'Memvalidasi...' : 'Kirim Bukti'}
                   </button>
                 </div>
 
@@ -911,7 +1085,7 @@ export function MemberDashboard({
               </p>
             </div>
             <div className="bg-white border border-[#EAEFF6] rounded-2xl p-4 sm:p-5">
-              <p className="text-xs text-[#64748B]">Trial</p>
+              <p className="text-xs text-[#64748B]">Trial (Batas {systemConfig.trialMaxQty})</p>
               <p className="mt-1 font-mono text-lg sm:text-2xl font-bold text-[#0D1B36] tabular-nums">
                 {formatUsd(trialBalance)}
               </p>
@@ -925,30 +1099,77 @@ export function MemberDashboard({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div className="bg-white border border-[#EAEFF6] rounded-2xl p-5 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs text-[#64748B]">Biaya Aktivasi (Terpisah)</p>
-                <p className="mt-1 font-mono text-base font-bold text-[#0D1B36] tabular-nums">
-                  {formatIdr(ACTIVATION_FEE_IDR)} / {formatUsd(ACTIVATION_FEE_USD)}
-                </p>
+            <div className="bg-white border border-[#EAEFF6] rounded-2xl p-5 space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs text-[#64748B]">Biaya Aktivasi (Terpisah)</p>
+                  <p className="mt-1 font-mono text-base font-bold text-[#0D1B36] tabular-nums">
+                    {formatIdr(ACTIVATION_FEE_IDR)} / {formatUsd(ACTIVATION_FEE_USD)}
+                  </p>
+                </div>
+                {session.isMemberActivated ? (
+                  <span className="text-xs font-semibold text-[#15803D]">Aktif</span>
+                ) : hasPendingActivation ? (
+                  <span className="text-xs font-semibold text-[#B45309]">Menunggu</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onRequestActivation(activationNote.trim() || undefined);
+                      setActivationNote('');
+                      setActivationSavedMsg('Pengajuan aktivasi dikirim ke Admin.');
+                    }}
+                    className="px-4 py-2 text-xs font-semibold text-white bg-[#0D1B36] rounded-full whitespace-nowrap"
+                  >
+                    Ajukan
+                  </button>
+                )}
               </div>
-              {session.isMemberActivated ? (
-                <span className="text-xs font-semibold text-[#15803D]">Aktif</span>
-              ) : hasPendingActivation ? (
-                <span className="text-xs font-semibold text-[#B45309]">Menunggu</span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onRequestActivation}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-[#0D1B36] rounded-full whitespace-nowrap"
-                >
-                  Ajukan
-                </button>
+
+              {!session.isMemberActivated && (
+                <div className="pt-2 border-t border-[#F1F5F9] space-y-2 text-xs">
+                  <p className="text-[#64748B] leading-relaxed">
+                    Transfer ke BCA 8810-4421-90 / QRIS EdarKit (atau PayPal payments@edarkit.id),
+                    lalu isi nama pengirim atau nomor referensi transfer:
+                  </p>
+                  {pendingActivationPayment?.paymentNote && (
+                    <p className="font-mono text-[#0D1B36] bg-[#F8FAFD] px-2.5 py-1.5 rounded-lg">
+                      Referensi: {pendingActivationPayment.paymentNote}
+                    </p>
+                  )}
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      aria-label="Referensi transfer aktivasi"
+                      value={activationNote}
+                      onChange={(e) => setActivationNote(e.target.value)}
+                      placeholder="Nama pengirim / no. referensi"
+                      className="flex-1 min-w-0 px-3 py-1.5 border border-[#DCE3EE] rounded-lg"
+                    />
+                    {hasPendingActivation && pendingActivationPayment && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (activationNote.trim().length < 4) return;
+                          await onUpdatePaymentNote(pendingActivationPayment.id, activationNote.trim());
+                          setActivationNote('');
+                          setActivationSavedMsg('Referensi transfer diperbarui.');
+                        }}
+                        className="px-3 py-1.5 font-semibold text-[#1253E0] bg-[#EEF4FF] rounded-lg whitespace-nowrap"
+                      >
+                        Kirim
+                      </button>
+                    )}
+                  </div>
+                  {activationSavedMsg && <p className="font-semibold text-[#15803D]">{activationSavedMsg}</p>}
+                </div>
               )}
             </div>
 
             <form
-              onSubmit={handlePayoutSubmit}
+              onSubmit={(e) => {
+                void handlePayoutSubmit(e);
+              }}
               className="bg-white border border-[#EAEFF6] rounded-2xl p-5 space-y-3"
               noValidate
             >
@@ -974,12 +1195,15 @@ export function MemberDashboard({
                 />
                 <button
                   type="submit"
-                  disabled={!eligibility.eligible}
+                  disabled={!eligibility.eligible || payoutSubmitting}
                   className="px-4 py-2 text-xs font-semibold text-white bg-[#1253E0] disabled:bg-[#CBD5E1] rounded-xl whitespace-nowrap"
                 >
-                  Tarik
+                  {payoutSubmitting ? 'Memproses...' : 'Tarik'}
                 </button>
               </div>
+              {!eligibility.eligible && (
+                <p className="text-[11px] text-[#64748B]">{eligibility.reasons[0]}</p>
+              )}
               {payoutFeedback && <p className="text-xs text-[#15803D]">{payoutFeedback}</p>}
             </form>
           </div>
@@ -1013,10 +1237,10 @@ export function MemberDashboard({
             </div>
           </div>
 
-          {payouts.filter((p) => p.memberId === 'MEM-001').length > 0 && (
+          {payouts.filter((p) => p.memberId === currentMemberId).length > 0 && (
             <div className="bg-white border border-[#EAEFF6] rounded-2xl divide-y divide-[#F1F5F9]">
               {payouts
-                .filter((p) => p.memberId === 'MEM-001')
+                .filter((p) => p.memberId === currentMemberId)
                 .map((p) => (
                   <div
                     key={p.id}

@@ -93,25 +93,30 @@ export function DashboardShell({
       </nav>
 
       <div className="p-4 mt-auto border-t border-[#EEF2F7] space-y-3">
-        <div className="grid grid-cols-3 gap-1 p-1 bg-[#F3F6FB] rounded-xl">
-          {(['MEMBER', 'BUYER', 'ADMIN'] as UserRole[]).map((role) => (
-            <button
-              key={role}
-              type="button"
-              onClick={() => {
-                onSwitchRole(role);
-                setDrawerOpen(false);
-              }}
-              className={`py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-                session.role === role
-                  ? 'bg-white text-[#0D1B36] shadow-sm'
-                  : 'text-[#64748B] hover:text-[#0D1B36]'
-              }`}
-            >
-              {role === 'MEMBER' ? 'Member' : role === 'BUYER' ? 'Buyer' : 'Admin'}
-            </button>
-          ))}
-        </div>
+        <p className="px-1 text-[11px] font-medium text-[#64748B]">
+          {session.isDemoMode ? 'Mode Pratinjau Lokal' : 'Tersinkron ke Cloud'}
+        </p>
+        {(session.isDemoMode || session.isBootstrappedAdmin) && (
+          <div className="grid grid-cols-3 gap-1 p-1 bg-[#F3F6FB] rounded-xl">
+            {(['MEMBER', 'BUYER', 'ADMIN'] as UserRole[]).map((role) => (
+              <button
+                key={role}
+                type="button"
+                onClick={() => {
+                  onSwitchRole(role);
+                  setDrawerOpen(false);
+                }}
+                className={`py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  session.role === role
+                    ? 'bg-white text-[#0D1B36] shadow-sm'
+                    : 'text-[#64748B] hover:text-[#0D1B36]'
+                }`}
+              >
+                {role === 'MEMBER' ? 'Member' : role === 'BUYER' ? 'Buyer' : 'Admin'}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="flex items-center justify-between px-1">
           <button
