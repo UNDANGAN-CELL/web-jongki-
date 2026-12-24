@@ -108,6 +108,9 @@ export function safeImageSrc(raw: string): string {
   if (!trimmed) return '';
   if (trimmed.startsWith('/')) return trimmed;
   if (/^blob:/i.test(trimmed)) return trimmed;
+  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
   if (/^https?:\/\//i.test(trimmed)) {
     return isValidHttpUrl(trimmed) ? trimmed : '';
   }

@@ -369,17 +369,17 @@ export function PublicHome({
         </section>
 
         {/* 5. CARA KERJA */}
-        <section id="cara-kerja" className="mx-auto max-w-[1200px] px-5 sm:px-8 pt-7 sm:pt-16 pb-10 sm:pb-20">
+        <section id="cara-kerja" className="mx-auto max-w-[1200px] px-3.5 sm:px-8 pt-6 sm:pt-12 pb-8 sm:pb-16">
           <div className="text-center max-w-md mx-auto">
-            <h2 className="font-display text-[1.75rem] sm:text-[2.4rem] font-extrabold tracking-[-0.025em] text-[#0B1E42] leading-tight">
+            <h2 className="font-display text-[1.55rem] sm:text-[2.2rem] font-extrabold tracking-[-0.025em] text-[#0B1E42] leading-tight">
               Cara Kerja
             </h2>
-            <p className="mt-1 sm:mt-1.5 text-[14.5px] sm:text-[16.5px] font-medium text-[#475569]">
+            <p className="mt-1 text-[13.5px] sm:text-[15.5px] font-medium text-[#475569]">
               Sederhana dalam 3 langkah
             </p>
           </div>
 
-          <div className="mt-7 sm:mt-12 grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-9 md:gap-8 lg:gap-10">
+          <div className="mt-6 sm:mt-10 grid grid-cols-3 gap-2 sm:gap-5 md:gap-8 lg:gap-10">
             {[
               {
                 num: '1',
@@ -403,13 +403,13 @@ export function PublicHome({
                 desc: 'Jika bukti diterima dan disetujui.',
               },
             ].map((step, idx) => (
-              <div key={step.num} className="relative flex flex-col">
-                <div className="flex-1 bg-white border border-[#E2EBF6] rounded-[20px] sm:rounded-[22px] px-5 pt-5 pb-4 sm:px-6 sm:pt-8 sm:pb-7 text-center shadow-[0_10px_30px_-20px_rgba(11,30,66,0.2)] relative flex flex-col items-center">
-                  <span className="absolute -top-3.5 sm:-top-4 left-1/2 -translate-x-1/2 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-b from-[#1B70FF] to-[#0B51E0] text-white font-display text-xs sm:text-sm font-bold flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(14,91,240,0.55)]">
+              <div key={step.num} className="relative flex flex-col min-w-0">
+                <div className="flex-1 bg-white border border-[#E2EBF6] rounded-2xl sm:rounded-[22px] px-2 pt-4 pb-3 sm:px-6 sm:pt-8 sm:pb-7 text-center shadow-[0_10px_30px_-20px_rgba(11,30,66,0.2)] relative flex flex-col items-center">
+                  <span className="absolute -top-3 sm:-top-4 left-1/2 -translate-x-1/2 w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-gradient-to-b from-[#1B70FF] to-[#0B51E0] text-white font-display text-[11px] sm:text-sm font-bold flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(14,91,240,0.55)]">
                     {step.num}
                   </span>
 
-                  <div className="w-full max-w-[140px] h-[98px] sm:max-w-[200px] sm:h-[142px] flex items-center justify-center mx-auto">
+                  <div className="w-full max-w-[78px] h-[56px] sm:max-w-[180px] sm:h-[130px] flex items-center justify-center mx-auto">
                     <img
                       src={step.img}
                       alt={step.alt}
@@ -417,10 +417,10 @@ export function PublicHome({
                     />
                   </div>
 
-                  <h3 className="mt-1.5 sm:mt-2 font-display text-[16px] sm:text-[17px] font-bold text-[#0B1E42] leading-snug">
+                  <h3 className="mt-1.5 sm:mt-2 font-display text-[11px] sm:text-[17px] font-bold text-[#0B1E42] leading-tight sm:leading-snug break-words">
                     {step.title}
                   </h3>
-                  <p className="mt-1 sm:mt-1.5 text-[13.5px] sm:text-[13px] leading-snug sm:leading-relaxed text-[#52627C] max-w-[32ch]">
+                  <p className="mt-1 sm:mt-1.5 text-[10px] sm:text-[13px] leading-[1.3] sm:leading-relaxed text-[#52627C] max-w-[30ch]">
                     {step.desc}
                   </p>
                 </div>

@@ -55,7 +55,7 @@ async function compressImageToBase64(file: File): Promise<string> {
     el.onerror = () => reject(new Error('Format gambar tidak valid.'));
     el.src = dataUrl;
   });
-  const maxDim = 1200;
+  const maxDim = 800;
   const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -63,7 +63,7 @@ async function compressImageToBase64(file: File): Promise<string> {
   const ctx = canvas.getContext('2d');
   if (!ctx) return dataUrl;
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', 0.82);
+  return canvas.toDataURL('image/jpeg', 0.76);
 }
 
 export function BuyerDashboard({
